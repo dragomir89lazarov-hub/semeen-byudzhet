@@ -34,7 +34,8 @@ export default function SpendingViews({ m, from, to, cycle, onCategory }: {
   // archived categories only show up when they have spending in this period
   const rows = items
     .filter(it => (spent[it.key] || 0) > 0 || it.ids.some(id => !m.categories.find(k => k.id === id)?.archived))
-    .map(it => ({ k: { id: it.key, name: it.name }, ids: it.ids, v: spent[it.key] || 0, plan: it.ids.reduce((a, id) => a + (budgets[id] || 0), 0), color: catColor(t, it.color), isGroup: it.isGroup }));
+    .map(it => ({ k: { id: it.key, name: it.name }, ids: it.ids, v: spent[it.key] || 0, plan: it.ids.reduce((a, id) => a + (budgets[id] || 0), 0), color: catColor(t, it.color), isGroup: it.isGroup }))
+    .sort((a, b) => b.v - a.v || a.k.name.localeCompare(b.k.name, 'bg')); // biggest spending on top
   const total = rows.reduce((a, r) => a + r.v, 0);
 
   return (
