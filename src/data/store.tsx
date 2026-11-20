@@ -11,6 +11,7 @@ import type {
 import { TABLE } from './types';
 import type { PaydayRule } from '../engine/budgetEngine';
 import { cycleAroundToday } from './derive';
+import { firstFreeColor } from '../lib/theme';
 
 type Status = 'loading' | 'nohousehold' | 'ready' | 'error';
 interface Op { key: string; kind: 'upsert' | 'update'; table: string; row: Record<string, unknown>; id?: string; onConflict?: string }
@@ -75,7 +76,7 @@ interface Store {
   joinHousehold(code: string): Promise<string | null>;
   saveTx(input: TxInput, base?: { version: number; force?: boolean }): Promise<SaveResult>;
   deleteTx(id: string): Promise<void>;
-  addCategory(name: string, fixed: boolean): Promise<string>;
+  addCategory(name: string, fixed: boolean, color?: number): Promise<string>;
   setCategoryFixed(id: string, fixed: boolean): Promise<void>;
   updateCategory(id: string, patch: { name?: string; archived?: boolean; group?: string | null; color?: number }): Promise<void>;
   renameGroup(from: string, to: string | null): Promise<void>;
@@ -111,6 +112,8 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
   tablesRef.current = tables;
 
   const merge = useCallback((key: TableKey, row: any, force = false) => {
+    // keep the ref current right away too, so back-to-back writes (e.g. several new categories) see each other
+    tablesRef.current = { ...tablesRef.current, [key]: mergeRows(key, tablesRef.current[key] as any[], row, force) };
     setTables(t => ({ ...t, [key]: mergeRows(key, t[key] as any[], row, force) }));
   }, []);
 
@@ -300,12 +303,17 @@ export function StoreProvider({ userId, children }: { userId: string; children: 
       if (!existing) return;
       await put('txs', { ...strip(existing as any), deleted_at: new Date().toISOString() });
     },
-    async addCategory(name, fixed) {
+    async addCategory(name, fixed, color) {
+      // every active category gets its own colour: the one picked, or the first free one
+      const used = new Set(tablesRef.current.categories.filter(c => !c.is_archived).map(c => c.color));
       const old = tablesRef.current.categories.find(c => c.is_archived && c.name.toLowerCase() === name.toLowerCase());
-      if (old) { await put('categories', { ...strip(old as any), is_archived: false }); return old.id; }
+      if (old) {
+        const col = color ?? (used.has(old.color) ? firstFreeColor(used) : old.color);
+        await put('categories', { ...strip(old as any), is_archived: false, color: col }); return old.id;
+      }
       const id = uuid();
       const order = Math.max(-1, ...tablesRef.current.categories.map(c => c.sort_order)) + 1;
-      await put('categories', { id, household_id: hidRef.current, name, is_fixed: fixed, color: order % 12, sort_order: order, is_archived: false });
+      await put('categories', { id, household_id: hidRef.current, name, is_fixed: fixed, color: color ?? firstFreeColor(used), sort_order: order, is_archived: false });
       return id;
     },
     async setCategoryFixed(id, fixed) {

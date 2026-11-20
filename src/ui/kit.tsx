@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleProp, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle } from 'react-native';
-import { useTheme } from '../lib/theme';
+import { catColor, firstFreeColor, hueOf, useTheme } from '../lib/theme';
 
 export const NUM: TextStyle = { fontVariant: ['tabular-nums'] };
 
@@ -132,18 +132,34 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Pick one of the palette colours (stored as an index). */
-export function ColorPicker({ value, onChange }: { value: number; onChange: (i: number) => void }) {
+/**
+ * Pick one of the palette colours (stored as an index), shown in rainbow order. Colours in `taken`
+ * (index → who uses it) are crossed out and can't be picked, so every category keeps its own colour.
+ * When the whole palette is taken, the next generated colour is offered too.
+ */
+export function ColorPicker({ value, onChange, taken }: { value: number; onChange: (i: number) => void; taken?: Map<number, string> }) {
   const t = useTheme();
+  const [hint, setHint] = useState<string | null>(null);
+  const idx = t.cats.map((_, i) => i);
+  const last = Math.max(value, taken ? firstFreeColor(taken.keys()) : 0);
+  for (let i = t.cats.length; i <= last; i++) idx.push(i);
+  const order = idx.sort((a, b) => hueOf(catColor(t, a)) - hueOf(catColor(t, b)) || a - b);
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-      {t.cats.map((c, i) => (
-        <Pressable key={i} onPress={() => onChange(i)} accessibilityLabel={`Цвят ${i + 1}`} accessibilityState={{ selected: value === i }}
-          style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: c, alignItems: 'center', justifyContent: 'center',
-            borderWidth: value === i ? 3 : 0, borderColor: t.ink }}>
-          {value === i ? <Text style={{ color: '#fff', fontWeight: '900' }}>✓</Text> : null}
-        </Pressable>
-      ))}
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {order.map(i => {
+          const by = i !== value ? taken?.get(i) : undefined;
+          return (
+            <Pressable key={i} onPress={() => (by ? setHint(`Този цвят вече е на „${by}“.`) : (setHint(null), onChange(i)))}
+              accessibilityLabel={by ? `Цвят ${i + 1}, зает от ${by}` : `Цвят ${i + 1}`} accessibilityState={{ selected: value === i, disabled: !!by }}
+              style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: catColor(t, i), alignItems: 'center', justifyContent: 'center',
+                borderWidth: value === i ? 3 : 0, borderColor: t.ink, opacity: by ? 0.22 : 1 }}>
+              {value === i ? <Text style={{ color: '#fff', fontWeight: '900' }}>✓</Text> : by ? <Text style={{ color: t.ink, fontWeight: '900', fontSize: 15 }}>✕</Text> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      {taken && taken.size ? <Text style={{ color: t.ink2, fontSize: 12.5 }}>{hint || 'Зачертаните цветове вече се използват от други категории.'}</Text> : null}
     </View>
   );
 }

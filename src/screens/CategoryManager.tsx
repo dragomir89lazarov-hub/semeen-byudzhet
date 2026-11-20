@@ -3,7 +3,7 @@
 // Groups only change how statistics are shown; every expense keeps its own category.
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { activeCats, groupNames } from '../data/derive';
+import { activeCats, groupNames, usedCategoryColors } from '../data/derive';
 import { useStore } from '../data/store';
 import type { Category } from '../data/types';
 import { catColor, useTheme } from '../lib/theme';
@@ -44,7 +44,7 @@ export default function CategoryManager() {
       </View>
       {newGroup !== null ? <Input value={newGroup} onChangeText={setNewGroup} placeholder="Напр. Храна, Дом, Деца" /> : null}
       <Text style={{ color: t.ink2, fontSize: 13, fontWeight: '600' }}>Цвят</Text>
-      <ColorPicker value={color} onChange={setColor} />
+      <ColorPicker value={color} onChange={setColor} taken={usedCategoryColors(m, k.id)} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Btn variant="primary" title="Запази" onPress={() => save(k)} />
         <Btn title="Отказ" onPress={() => setEditId(null)} />

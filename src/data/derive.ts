@@ -12,6 +12,9 @@ export const toEngineTx = (t: Tx): Engine.Tx => ({ id: t.id, kind: t.kind, amoun
 export const inCycle = (t: Tx, c: Cycle) => t.occurredOn >= c.start && t.occurredOn <= c.end;
 export const sortedCycles = (m: Model) => [...m.cycles].sort((a, b) => (a.start < b.start ? -1 : 1));
 export const activeCats = (m: Model): Category[] => m.categories.filter(c => !c.archived).sort((a, b) => a.order - b.order);
+/** Colours already used by active categories (except `exceptId`): index → category name. Each category gets its own colour. */
+export const usedCategoryColors = (m: Model, exceptId?: string): Map<number, string> =>
+  new Map(activeCats(m).filter(c => c.id !== exceptId).map(c => [c.color, c.name] as [number, string]));
 export const activeBuckets = (m: Model): Bucket[] => m.buckets.filter(b => !b.archived).sort((a, b) => a.order - b.order);
 export const poolOf = (m: Model): Bucket => m.buckets.find(b => b.kind === 'pool') || { id: 'pool', name: 'Заплати (общ бюджет)', kind: 'pool', color: 0, targetCents: null, targetDate: null, archived: false, order: -1, inBudget: false };
 export const savingsOf = (m: Model) => activeBuckets(m).filter(b => b.kind !== 'pool');

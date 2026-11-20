@@ -1,15 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import * as Engine from '../engine/budgetEngine';
-import { activeCats, computePool, currentCycle, cycleError, sortedCycles } from '../data/derive';
+import { activeCats, computePool, currentCycle, cycleError, sortedCycles, usedCategoryColors } from '../data/derive';
 import { useStore } from '../data/store';
 import { dLabel, dwLabel, eur } from '../lib/format';
-import { catColor, useTheme } from '../lib/theme';
+import { catColor, firstFreeColor, useTheme } from '../lib/theme';
 import DateButton from '../ui/DateButton';
 import CategoryManager from './CategoryManager';
 import BackupsCard from './BackupsCard';
 import UpdateCard from './UpdateCard';
-import { Btn, Card, Check, Chip, Field, H2, Input, Screen, T, useToast } from '../ui/kit';
+import { Btn, Card, Check, Chip, ColorPicker, Field, H2, Input, Screen, T, useToast } from '../ui/kit';
 
 const centsText = (c: number | undefined) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
 
@@ -27,6 +27,7 @@ export default function SetupScreen() {
   const [weekend, setWeekend] = useState(rule.weekend || 'previous_business_day');
   const [plan, setPlan] = useState<Record<string, string>>({});
   const [newCat, setNewCat] = useState('');
+  const [newCatColor, setNewCatColor] = useState<number | null>(null); // null = first free colour
   const [resetText, setResetText] = useState(''); const [resetting, setResetting] = useState(false);
   const [newBucket, setNewBucket] = useState(''); const [newTarget, setNewTarget] = useState('');
   const [people, setPeople] = useState(m.settings.people);
@@ -124,10 +125,17 @@ export default function SetupScreen() {
       <Card>
         <CategoryManager />
         <Input placeholder="Нова категория" value={newCat} onChangeText={setNewCat} />
+        {newCat.trim() ? (
+          <View style={{ gap: 6 }}>
+            <Text style={{ color: t.ink2, fontSize: 13, fontWeight: '600' }}>Цвят</Text>
+            <ColorPicker value={newCatColor ?? firstFreeColor(usedCategoryColors(m).keys())} onChange={setNewCatColor} taken={usedCategoryColors(m)} />
+          </View>
+        ) : null}
         <Btn title="Добави категория" style={{ alignSelf: 'flex-start' }} onPress={async () => {
           const name = newCat.trim(); if (!name) return toast('Въведете име на категория.');
-          if (m.categories.some(k => k.name.toLowerCase() === name.toLowerCase())) return toast('Вече има категория с това име.');
-          await s.addCategory(name, false); setNewCat(''); toast('Категорията е добавена');
+          if (m.categories.some(k => !k.archived && k.name.toLowerCase() === name.toLowerCase())) return toast('Вече има категория с това име.');
+          const col = newCatColor !== null && !usedCategoryColors(m).has(newCatColor) ? newCatColor : undefined;
+          await s.addCategory(name, false, col); setNewCat(''); setNewCatColor(null); toast('Категорията е добавена');
         }} />
       </Card>
 
