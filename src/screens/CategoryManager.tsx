@@ -19,11 +19,12 @@ export default function CategoryManager() {
   const [group, setGroup] = useState<string | null>(null);
   const [color, setColor] = useState(0);
   const [newGroup, setNewGroup] = useState<string | null>(null); // text while creating a group
-  const [arm, setArm] = useState(false);
   const [editGroup, setEditGroup] = useState<string | null>(null);
   const [groupText, setGroupText] = useState('');
+  const [delId, setDelId] = useState<string | null>(null);
+  const uses = (id: string) => m.txs.filter(x => x.categoryId === id).length;
 
-  const open = (k: Category) => { setEditId(k.id); setName(k.name); setGroup(k.group); setColor(k.color); setNewGroup(null); setArm(false); setEditGroup(null); };
+  const open = (k: Category) => { setDelId(null); setEditId(k.id); setName(k.name); setGroup(k.group); setColor(k.color); setNewGroup(null); setEditGroup(null); };
 
   async function save(k: Category) {
     const n = name.trim(); if (!n) return toast('Въведете име.');
@@ -48,25 +49,41 @@ export default function CategoryManager() {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Btn variant="primary" title="Запази" onPress={() => save(k)} />
         <Btn title="Отказ" onPress={() => setEditId(null)} />
-        <Btn variant={arm ? 'dangerSolid' : 'danger'} title={arm ? 'Натиснете отново за изтриване' : 'Изтрий'} onPress={async () => {
-          if (!arm) return setArm(true);
-          await s.updateCategory(k.id, { archived: true }); setEditId(null); toast(`„${k.name}“ е изтрита`);
+        <Btn variant="danger" title="🗑 Премахни" onPress={() => { setEditId(null); setDelId(k.id); }} />
+      </View>
+    </View>
+  ) : delId === k.id ? (
+    <View key={k.id} style={{ gap: 8, backgroundColor: t.badSoft, borderRadius: 12, padding: 12, marginLeft: indent ? 14 : 0 }}>
+      <Text style={{ color: t.ink, fontWeight: '700' }}>Да се премахне ли „{k.name}“?</Text>
+      <T small>{uses(k.id)
+        ? `Категорията няма да се предлага за нови разходи. ${uses(k.id)} стари записа в нея остават в историята и статистиките, а сумите и бюджетът не се променят.`
+        : 'Категорията няма да се предлага за нови разходи. В нея няма записи.'}</T>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Btn variant="dangerSolid" title="Премахни" onPress={async () => {
+          await s.updateCategory(k.id, { archived: true }); setDelId(null); toast(`„${k.name}“ е премахната`);
         }} />
+        <Btn title="Отказ" onPress={() => setDelId(null)} />
       </View>
     </View>
   ) : (
-    <Pressable key={k.id} onPress={() => open(k)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, marginLeft: indent ? 14 : 0 }}>
-      <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: catColor(t, k.color) }} />
-      <Text numberOfLines={1} style={{ flex: 1, color: t.ink }}>{k.name}</Text>
-      <Text style={{ color: t.ink2 }}>✎</Text>
-    </Pressable>
+    <View key={k.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: indent ? 14 : 0 }}>
+      <Pressable onPress={() => open(k)} accessibilityLabel={`Промени ${k.name}`} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }}>
+        <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: catColor(t, k.color) }} />
+        <Text numberOfLines={1} style={{ flex: 1, color: t.ink }}>{k.name}</Text>
+        <Text style={{ color: t.ink2, fontSize: 16, paddingHorizontal: 6 }}>✎</Text>
+      </Pressable>
+      <Pressable onPress={() => { setDelId(k.id); setEditId(null); }} accessibilityLabel={`Премахни ${k.name}`} hitSlop={6}
+        style={{ paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8 }}>
+        <Text style={{ color: t.bad, fontSize: 16 }}>🗑</Text>
+      </Pressable>
+    </View>
   );
 
   const ungrouped = cats.filter(k => !k.group);
   return (
     <View style={{ gap: 6 }}>
       <H2>Категории и групи</H2>
-      <T muted small>Докоснете категория, за да я преименувате, да ѝ смените цвета, да ѝ изберете група (напр. „Храна“ за „Хранителни продукти“ и „Храна за вкъщи“) или да я изтриете. В статистиките превключвателят „Подробно / Групи“ показва категориите поотделно или обединени по групи.</T>
+      <T muted small>✎ — преименуване, цвят и група (напр. „Храна“ за „Хранителни продукти“ и „Храна за вкъщи“). 🗑 — премахване: категорията изчезва от списъците за нови разходи, а старите записи в нея остават. Нова категория се добавя най-долу. В статистиките превключвателят „Подробно / Групи“ показва категориите поотделно или обединени по групи.</T>
       {groups.map(g => (
         <View key={g} style={{ gap: 2, paddingTop: 6 }}>
           {editGroup === g ? (
