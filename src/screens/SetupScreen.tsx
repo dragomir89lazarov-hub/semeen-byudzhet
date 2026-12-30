@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import * as Engine from '../engine/budgetEngine';
-import { activeCats, computePool, currentCycle, cycleError, sortedCycles, usedCategoryColors } from '../data/derive';
+import { activeCats, computePool, currentCycle, sortedCycles, usedCategoryColors } from '../data/derive';
 import { useStore } from '../data/store';
 import { dLabel, dwLabel, eur } from '../lib/format';
 import { catColor, firstFreeColor, useTheme } from '../lib/theme';
@@ -10,6 +10,12 @@ import CategoryManager from './CategoryManager';
 import BackupsCard from './BackupsCard';
 import UpdateCard from './UpdateCard';
 import { Btn, Card, Check, Chip, ColorPicker, Field, H2, Input, Screen, T, useToast } from '../ui/kit';
+
+function DatesNote({ err, hint }: { err: string; hint: { err: boolean; text: string } | null }) {
+  const t = useTheme();
+  const n = err ? { err: true, text: err } : hint;
+  return n ? <T small style={{ color: n.err ? t.bad : t.ink2 }}>{n.text}</T> : null;
+}
 
 const centsText = (c: number | undefined) => (c ? (c / 100).toFixed(2).replace('.', ',') : '');
 
@@ -37,15 +43,32 @@ export default function SetupScreen() {
   useEffect(() => { setPeople(m.settings.people); }, [m.settings.people.join('|')]);
 
   const next = c ? sortedCycles(m).find(x => x.start > c.end) : null;
+  const [nStart, setNStart] = useState(next?.start || ''); const [nEnd, setNEnd] = useState(next?.end || '');
+  const [nextErr, setNextErr] = useState('');
+  useEffect(() => { setNStart(next?.start || ''); setNEnd(next?.end || ''); setNextErr(''); }, [next?.id, next?.start, next?.end]);
   const prop = c ? Engine.proposeNextCycle({ startDate: c.start, endDate: c.end }, rule) : null;
   const leftover = c ? computePool(m, c, c.end).remainingCents : 0;
 
-  async function saveDates() {
-    if (!c) return;
-    const msg = cycleError(Engine.validateCycle({ startDate: start, endDate: end }, sortedCycles(m).filter(x => x.id !== c.id).map(x => ({ id: x.id, startDate: x.start, endDate: x.end }))));
-    if (msg) return setCycleErr(msg);
-    setCycleErr(''); await s.saveCycle({ id: c.id, start, end }); toast('Датите са записани');
+  // Dates of a period: a clash with a neighbouring period moves that period's edge (shown before saving).
+  const planFor = (id: string, a: string, b: string) => Engine.planCycleEdit({ startDate: a, endDate: b },
+    sortedCycles(m).filter(x => x.id !== id).map(x => ({ id: x.id, startDate: x.start, endDate: x.end })));
+  const planText = (p: Engine.CycleEditPlan): { err: boolean; text: string } | null => {
+    if (p.ok) return p.adjust.length ? { err: false, text: 'При запис: ' + p.adjust.map(a => `съседният период става ${dLabel(a.startDate)} – ${dLabel(a.endDate)}`).join(', ') + '.' } : null;
+    const k = p.clash ? `${dLabel(p.clash.startDate)} – ${dLabel(p.clash.endDate)}` : '';
+    return { err: true, text: p.error === 'order' ? 'Крайната дата е преди началната.'
+      : p.error === 'length' ? 'Период над 62 дни вероятно е грешка.'
+      : p.error === 'covers' ? `Периодът ${k} попада изцяло в тези дати. Променете неговите дати, вместо да го покривате (напр. началото на следващия период).`
+      : `Тези дати са изцяло вътре в периода ${k}. Първо променете неговите дати.` };
+  };
+  async function applyDates(id: string, a: string, b: string, setErr: (e: string) => void) {
+    const p = planFor(id, a, b);
+    if (!p.ok) return setErr(planText(p)!.text);
+    setErr('');
+    for (const x of p.adjust) await s.saveCycle({ id: x.id, start: x.startDate, end: x.endDate }); // neighbours first: the db allows no overlap
+    await s.saveCycle({ id, start: a, end: b });
+    toast(p.adjust.length ? 'Записано. ' + planText(p)!.text.replace('При запис: с', 'С') : 'Датите са записани');
   }
+  const saveDates = () => c ? applyDates(c.id, start, end, setCycleErr) : undefined;
   async function startNext() {
     if (!c || !prop) return;
     const id = await s.saveCycle({ start: prop.startDate, end: prop.endDate, carryoverCents: roll ? Math.max(0, leftover) : 0 });
@@ -76,7 +99,7 @@ export default function SetupScreen() {
               <Field label="Начало"><DateButton value={start} onChange={setStart} /></Field>
               <Field label="Край (последен ден)"><DateButton value={end} onChange={setEnd} /></Field>
             </View>
-            {cycleErr ? <T small style={{ color: t.bad }}>{cycleErr}</T> : null}
+            <DatesNote err={cycleErr} hint={start && end && (start !== c.start || end !== c.end) ? planText(planFor(c.id, start, end)) : null} />
             <Btn title="Запази датите" onPress={saveDates} style={{ alignSelf: 'flex-start' }} />
           </>
         ) : <T muted>Още няма период.</T>}
@@ -84,7 +107,17 @@ export default function SetupScreen() {
 
       <Card>
         <H2>Следващ период</H2>
-        {next ? <T muted>Вече е зададен: {dLabel(next.start)} – {dLabel(next.end)}.</T> : prop ? (
+        {next ? (
+          <>
+            <T muted small>Вече е зададен. Ако заплатата дойде в друг ден, сменете началото тук: краят на текущия период се премества сам.</T>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Field label="Начало"><DateButton value={nStart} onChange={setNStart} /></Field>
+              <Field label="Край (последен ден)"><DateButton value={nEnd} onChange={setNEnd} /></Field>
+            </View>
+            <DatesNote err={nextErr} hint={nStart && nEnd && (nStart !== next.start || nEnd !== next.end) ? planText(planFor(next.id, nStart, nEnd)) : null} />
+            <Btn title="Запази датите" onPress={() => applyDates(next.id, nStart, nEnd, setNextErr)} style={{ alignSelf: 'flex-start' }} />
+          </>
+        ) : prop ? (
           <>
             <T>Предложение според деня на заплатата: <Text style={{ fontWeight: '700' }}>{dwLabel(prop.startDate)} – {dwLabel(prop.endDate)}</Text>. Датите могат да се променят, след като го започнете.</T>
             <Check label={`Прехвърли остатъка (${eur(Math.max(0, leftover))})`} value={roll} onChange={setRoll} />

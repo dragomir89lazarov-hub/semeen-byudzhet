@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  paydayInMonth, nextPayday, proposeNextCycle, cycleClock, validateCycle,
+  paydayInMonth, nextPayday, proposeNextCycle, cycleClock, validateCycle, planCycleEdit,
   computeAllowance, computeBucketAllowance, weekWithinCycle, mergeBudgetAccounts, nextPaydayFrom, splitPayment, splitLines, velocitySeries, bucketBalance, parseAmountToCents, todayIn,
 } from './budgetEngine.ts';
 import type { Tx } from './budgetEngine.ts';
@@ -239,4 +239,21 @@ test('amount parsing', () => {
 test('today in Sofia', () => {
   // 23:30 UTC on 28 Oct is already 29 Oct in Sofia (UTC+2)
   assert.equal(todayIn('Europe/Sofia', new Date('2026-10-28T23:30:00Z')), '2026-10-29');
+});
+
+test('planCycleEdit moves the neighbour\'s edge instead of refusing (30 Dec 2026 case)', () => {
+  const cur = { id: 'cur', startDate: '2026-11-28', endDate: '2026-12-30' };
+  const nxt = { id: 'nxt', startDate: '2026-12-31', endDate: '2027-01-28' };
+  // next period should start on payday, 30 Dec → current ends 29 Dec
+  assert.deepEqual(planCycleEdit({ startDate: '2026-12-30', endDate: '2027-01-28' }, [cur]),
+    { ok: true, adjust: [{ ...cur, endDate: '2026-12-29' }] });
+  // current period stretched into the next one → next starts the day after
+  assert.deepEqual(planCycleEdit({ startDate: '2026-11-28', endDate: '2027-01-02' }, [nxt]),
+    { ok: true, adjust: [{ ...nxt, startDate: '2027-01-03' }] });
+  // no overlap → nothing to move
+  assert.deepEqual(planCycleEdit({ startDate: '2026-11-28', endDate: '2026-12-29' }, [nxt]), { ok: true, adjust: [] });
+  // would swallow the next period completely / split one in two / bad dates
+  assert.equal((planCycleEdit({ startDate: '2026-12-30', endDate: '2027-01-28' }, [nxt]) as any).error, 'covers');
+  assert.equal((planCycleEdit({ startDate: '2026-12-01', endDate: '2026-12-10' }, [cur]) as any).error, 'inside');
+  assert.equal((planCycleEdit({ startDate: '2026-12-10', endDate: '2026-12-01' }, []) as any).error, 'order');
 });

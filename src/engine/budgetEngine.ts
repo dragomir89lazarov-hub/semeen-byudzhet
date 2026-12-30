@@ -143,6 +143,30 @@ export function validateCycle(c: Pick<PayCycle, 'startDate' | 'endDate'>, others
   return clash ? `Overlaps the cycle ${clash.startDate} → ${clash.endDate}.` : null;
 }
 
+/**
+ * Saving a cycle's dates when they run into a neighbouring cycle: instead of refusing, move the
+ * neighbour's edge (e.g. new period from 30 Dec → the previous one now ends 29 Dec). Refused only
+ * when a neighbour would disappear completely or be split in two. Entries belong to cycles by date,
+ * so moving an edge moves no money by itself.
+ */
+export type CycleEditPlan =
+  | { ok: true; adjust: PayCycle[] }   // neighbours with their new dates; save these FIRST (no overlap allowed in the db)
+  | { ok: false; error: 'order' | 'length' | 'covers' | 'inside'; clash?: PayCycle };
+export function planCycleEdit(c: Pick<PayCycle, 'startDate' | 'endDate'>, others: PayCycle[]): CycleEditPlan {
+  const s = toDayNumber(c.startDate), e = toDayNumber(c.endDate);
+  if (e < s) return { ok: false, error: 'order' };
+  if (e - s + 1 > 62) return { ok: false, error: 'length' };
+  const adjust: PayCycle[] = [];
+  for (const o of others) {
+    const os = toDayNumber(o.startDate), oe = toDayNumber(o.endDate);
+    if (oe < s || os > e) continue;                                    // no overlap
+    if (os >= s && oe <= e) return { ok: false, error: 'covers', clash: o };  // would swallow it
+    if (os < s && oe > e) return { ok: false, error: 'inside', clash: o };    // would split it
+    adjust.push(os < s ? { ...o, endDate: addDays(c.startDate, -1) } : { ...o, startDate: addDays(c.endDate, 1) });
+  }
+  return { ok: true, adjust };
+}
+
 export function findCycleFor(date: ISODate, cycles: PayCycle[]): PayCycle | undefined {
   const n = toDayNumber(date);
   return cycles.find(c => toDayNumber(c.startDate) <= n && n <= toDayNumber(c.endDate));
