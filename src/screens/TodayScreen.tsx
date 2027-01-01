@@ -23,12 +23,12 @@ function Metrics({ vals }: { vals: Record<Metric, number> }) {
   const t = useTheme(); const nav = useNav();
   return (
     <View style={{ flexDirection: 'row', gap: 6, marginTop: 6 }}>
-      {(['today', 'week', 'period', 'avg'] as Metric[]).map(k => {
+      {(['today', 'period', 'week', 'avg'] as Metric[]).map(k => {
         const on = nav.metric === k;
         return (
           <Pressable key={k} onPress={() => nav.setMetric(k)} accessibilityState={{ selected: on }} accessibilityLabel={METRIC_LABEL[k]}
             style={{ flex: 1, minWidth: 0, borderWidth: on ? 2 : 1, borderColor: on ? t.accent : t.line, backgroundColor: on ? t.accentSoft : t.bg, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 7 }}>
-            <Text numberOfLines={1} style={{ color: t.ink2, fontSize: 12, fontWeight: '700' }}>{METRIC_SHORT[k]}</Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: t.ink2, fontSize: 12, fontWeight: '700' }}>{METRIC_SHORT[k]}</Text>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[{ color: t.ink, fontSize: 13.5, fontWeight: '700' }, NUM]}>{eur(vals[k])}</Text>
           </Pressable>
         );
